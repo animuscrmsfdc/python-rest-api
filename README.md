@@ -72,6 +72,23 @@ Rules that hold the process together:
 - **Agents stop instead of overreaching.** If a test or the spec looks wrong, or a refactor would
   change behavior, the agent reports it and the issue goes back through the normal flow.
 
+## Context files: purpose and best practices
+
+Instead of re-prompting an agent every time, these Markdown files carry the developer's intent
+(what to build, how, in what order, and under which rules) in a form agents can read on every run.
+
+| File | Purpose | Best practices |
+| ---- | ------- | -------------- |
+| [AGENTS.md](AGENTS.md) | Tool-agnostic rules for any AI coding assistant: stack, commands, structure, conventions, write zones and phase rules. | Keep it short and factual; document exact commands (always `.venv/bin/python`); state what agents must **not** do; one source of truth, never duplicated in other files. |
+| [CLAUDE.md](CLAUDE.md) | Project context loaded by Claude Code at session start. Here it imports `AGENTS.md` (`@AGENTS.md`) and adds only Claude-specific rules. | Import shared rules instead of copying them; keep only Claude-specific items (where agents and skills live, "one subagent at a time"); avoid long prose, since it consumes context on every session. |
+| [.claude/agents/](.claude/agents/) | One file per subagent: role, allowed tools and system prompt. | Single responsibility per agent; grant the minimum `tools`; write a precise `description` (it drives delegation); name the paths it may write and when it must stop and report. |
+| [.claude/commands/](.claude/commands/) | Slash commands such as `/refactor`: a reusable prompt triggered by the human. | Declare prerequisites (tests green), delegate to the right subagent, keep it thin. |
+| [.claude/skills/](.claude/skills/) (`SKILL.md`) | Reusable capabilities (`spec-template`, `arquitectura-skill`) loaded on demand instead of repeating instructions in every prompt. | One skill, one job; a `description` that says clearly when to use it; keep templates and checklists inside the skill, not in `AGENTS.md`. |
+
+General rules for all of them: version them with the code, review them like code, keep them
+coherent with each other (a stale reference to a missing agent or section breaks the flow), and
+put each rule in exactly one place.
+
 ## Who can edit what
 
 Each agent has a write zone. Two layers enforce it:
@@ -101,6 +118,17 @@ rewrite the tests that judge it, and nobody but the architect can change what "c
 | [peticion_cliente.md](docs/peticion_cliente.md) | The client's request in their own words: the input of the whole process. Never modified. | The client (read-only for all agents) |
 | [spec.md](docs/spec.md) | The single source of truth for **behavior**: data models, enums, endpoint contract (routes, methods, status codes, exact error bodies), business rules, acceptance criteria (`CA-xx`), open questions and assumptions, and the change history. Tests are derived from it and QA audits against it. | arquitecto |
 | [tareas.md](docs/tareas.md) | The ordered implementation plan (`T-01`, `T-02`, ...): what each task does, which files it touches, which `CA-xx` it covers and how to tell it is done. The developer follows it in order. | arquitecto |
+
+Best practices for `docs/`:
+
+- **Spec first.** Any behavior change goes to `spec.md` (and `tareas.md`) before tests or code.
+- **Describe behavior, not implementation.** `spec.md` defines *what* (contracts, rules, `CA-xx`);
+  `tareas.md` defines *how and in what order* (the plan and task breakdown).
+- **Stable, testable IDs.** Every `CA-xx` is verifiable and never reused; each one maps to a task
+  and at least one test.
+- **Record doubts.** Open questions and assumptions live in the spec, not in anyone's head.
+- **Single owner.** Only the architect edits `spec.md` and `tareas.md`; nobody edits
+  `peticion_cliente.md`.
 
 In short: `peticion_cliente.md` says what the client wants, `spec.md` says exactly what the system
 must do, and `tareas.md` says in which order to build it.
