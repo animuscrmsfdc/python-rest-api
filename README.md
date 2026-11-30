@@ -49,6 +49,62 @@ The `spec-template` skill (spec template and acceptance criteria) and `arquitect
 skeleton) support the architect. All configuration lives in [AGENTS.md](AGENTS.md),
 [CLAUDE.md](CLAUDE.md) and [.claude/](.claude/).
 
+## The SDD process step by step
+
+Each agent consumes the previous agent's output and produces the input of the next one. The
+human reviews the result and approves it before the next agent starts; agents never call each
+other.
+
+| # | Agent | Reads | Produces | Done when |
+| - | ----- | ----- | -------- | --------- |
+| 1 | arquitecto | `docs/peticion_cliente.md` | `docs/spec.md`, `docs/tareas.md`, `requirements.txt`, empty skeleton (`app/`, `tests/__init__.py`) | Every requirement has a `CA-xx` criterion, every `CA` is covered by a task, open questions are listed |
+| 2 | tester | `docs/spec.md`, `docs/tareas.md` | `tests/conftest.py`, `tests/test_productos.py` | At least one test per `CA-xx`, and all tests fail on an assertion (red phase) |
+| 3 | desarrollador | `docs/`, `tests/` | Code in `app/` | 100 % of the tests pass and `mypy app` is clean, using the minimal-typing rules |
+| 4 | qa-tester | spec, code and tests | An OK / KO / WARNING report (no files) | Every `CA` has an implementation and a passing test; no KO left |
+| 5 | refactorizador | `app/`, spec | Typed, documented `app/` | Same tests green as before, `mypy app` clean, behavior unchanged |
+
+Rules that hold the process together:
+
+- **Changes enter through the spec.** If a requirement changes, go back to step 1 and repeat the
+  chain; never patch the code or a test to match a new idea.
+- **Doubts are recorded, not invented.** Agents write ambiguities in the spec as open questions
+  with the simplest assumption, marked `(suposicion)`, and the human decides.
+- **Agents stop instead of overreaching.** If a test or the spec looks wrong, or a refactor would
+  change behavior, the agent reports it and the issue goes back through the normal flow.
+
+## Who can edit what
+
+Each agent has a write zone. Two layers enforce it:
+
+- **Tools:** each agent definition in [.claude/agents/](.claude/agents/) only grants the tools it
+  needs. For example `qa-tester` has no `Write` or `Edit`, the `arquitecto` has no `Bash` or `Edit`,
+  and the `refactorizador` has no `Write`.
+- **Instructions:** [AGENTS.md](AGENTS.md) and each agent's prompt name the paths it may write.
+  Tools cannot restrict by folder, so this layer relies on the agent following the rules; the
+  `qa-tester` checks it with `git diff` when a git repository is available.
+
+| Agent | May write | Must never touch |
+| ----- | --------- | ---------------- |
+| arquitecto | `docs/spec.md`, `docs/tareas.md`, `requirements.txt`, the empty skeleton | `docs/peticion_cliente.md`, tests, logic in `app/` |
+| tester | `tests/` | `app/`, `docs/` |
+| desarrollador | `app/` (and `requirements.txt` for a new dependency) | `tests/`, `docs/` |
+| qa-tester | nothing (read-only) | everything |
+| refactorizador | `app/` | `tests/`, `docs/`, `requirements.txt` |
+
+The point of the separation is that each file has one owner. The agent that writes the code cannot
+rewrite the tests that judge it, and nobody but the architect can change what "correct" means.
+
+## The `docs/` folder
+
+| File | Purpose | Owner |
+| ---- | ------- | ----- |
+| [peticion_cliente.md](docs/peticion_cliente.md) | The client's request in their own words: the input of the whole process. Never modified. | The client (read-only for all agents) |
+| [spec.md](docs/spec.md) | The single source of truth for **behavior**: data models, enums, endpoint contract (routes, methods, status codes, exact error bodies), business rules, acceptance criteria (`CA-xx`), open questions and assumptions, and the change history. Tests are derived from it and QA audits against it. | arquitecto |
+| [tareas.md](docs/tareas.md) | The ordered implementation plan (`T-01`, `T-02`, ...): what each task does, which files it touches, which `CA-xx` it covers and how to tell it is done. The developer follows it in order. | arquitecto |
+
+In short: `peticion_cliente.md` says what the client wants, `spec.md` says exactly what the system
+must do, and `tareas.md` says in which order to build it.
+
 ## Lessons learned
 
 - **The spec rules.** Acceptance criteria `CA-xx` with stable IDs link spec, tasks and tests. When a
